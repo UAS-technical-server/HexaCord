@@ -154,6 +154,11 @@ public class Login extends DefinedPacket
         {
             portalCooldown = readVarInt( buf );
         }
+        if ( protocolVersion == ProtocolConstants.MINECRAFT_1_7_6 && buf.readableBytes() == Integer.BYTES )
+        {
+            // GTNH Hodgepodge appends the full dimension ID at the tail of S01PacketJoinGame.
+            dimension = buf.readInt();
+        }
     }
 
     @Override
@@ -274,6 +279,11 @@ public class Login extends DefinedPacket
         if ( protocolVersion >= ProtocolConstants.MINECRAFT_1_20 )
         {
             writeVarInt( portalCooldown, buf );
+        }
+        if ( protocolVersion == ProtocolConstants.MINECRAFT_1_7_6 )
+        {
+            // Keep the vanilla byte above for compatibility and append Hodgepodge's full int ID.
+            buf.writeInt( (Integer) dimension );
         }
     }
 

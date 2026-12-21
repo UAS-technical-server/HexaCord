@@ -36,7 +36,10 @@ public class MinecraftDecoder extends MessageToMessageDecoder<ByteBuf>
         {
             int packetId = DefinedPacket.readVarInt( in );
 
-            DefinedPacket packet = prot.createPacket( packetId, protocolVersion );
+            // NEB uses a negative clientbound control packet ID on GTNH 1.7.10.
+            boolean legacyPayload = !server && protocol == Protocol.GAME
+                    && protocolVersion == ProtocolConstants.MINECRAFT_1_7_6 && packetId == -26;
+            DefinedPacket packet = legacyPayload ? null : prot.createPacket( packetId, protocolVersion );
             if ( packet != null )
             {
                 packet.read( in, prot.getDirection(), protocolVersion );

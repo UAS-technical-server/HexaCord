@@ -3,6 +3,7 @@ package net.md_5.bungee.forge;
 import net.md_5.bungee.UserConnection;
 import net.md_5.bungee.forge.ForgeLogger.LogDirection;
 import net.md_5.bungee.netty.ChannelWrapper;
+import net.md_5.bungee.protocol.ProtocolConstants;
 import net.md_5.bungee.protocol.packet.PluginMessage;
 
 /**
@@ -74,18 +75,15 @@ public enum ForgeServerHandshakeState implements IForgeServerPacketHandler<Forge
         @Override
         public ForgeServerHandshakeState send(PluginMessage message, UserConnection con)
         {
-            if ( message.getData()[0] == 3 && message.getTag().equals( ForgeConstants.FML_HANDSHAKE_TAG ) )
+            if ( message.getTag().equals( ForgeConstants.FML_HANDSHAKE_TAG )
+                    && message.getData().length > 0 && message.getData()[0] == 3 )
             {
                 con.getForgeClientHandler().setServerIdList( message );
                 return this;
             }
 
-            if ( message.getData()[0] == -1 && message.getTag().equals( ForgeConstants.FML_HANDSHAKE_TAG ) ) // transition to COMPLETE after sending ACK
-            {
-                return this;
-            }
-
-            if ( message.getTag().equals( ForgeConstants.FORGE_REGISTER ) ) // wait for Forge channel registration
+            // Forge 1.7.10 can acknowledge the registry without a separate FORGE message.
+            if ( isLegacyForge( con ) ? isHandshakeAck( message ) : message.getTag().equals( ForgeConstants.FORGE_REGISTER ) )
             {
                 return COMPLETE;
             }
@@ -109,7 +107,7 @@ public enum ForgeServerHandshakeState implements IForgeServerPacketHandler<Forge
         public ForgeServerHandshakeState send(PluginMessage message, UserConnection con)
         {
             // Send ACK
-            return DONE;
+            return !isLegacyForge( con ) || isHandshakeAck( message ) ? DONE : this;
         }
 
     },
@@ -137,5 +135,16 @@ public enum ForgeServerHandshakeState implements IForgeServerPacketHandler<Forge
             con.unsafe().sendPacket( message );
             return this;
         }
+    };
+
+    private static boolean isLegacyForge(UserConnection con)
+    {
+        return con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6;
+    }
+
+    private static boolean isHandshakeAck(PluginMessage message)
+    {
+        return message.getTag().equals( ForgeConstants.FML_HANDSHAKE_TAG )
+                && message.getData().length >= 2 && message.getData()[0] == -1;
     }
 }

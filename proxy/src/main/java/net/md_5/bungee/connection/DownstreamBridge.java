@@ -626,6 +626,14 @@ public class DownstreamBridge extends PacketHandler
 
             throw CancelSendSignal.INSTANCE;
         }
+
+        if ( con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6 )
+        {
+            LegacyCustomPayloadRewriter.rewriteEntityId(
+                    pluginMessage,
+                    con.getServerEntityId(),
+                    con.getClientEntityId() );
+        }
     }
 
     @Override

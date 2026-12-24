@@ -627,13 +627,27 @@ public class DownstreamBridge extends PacketHandler
             throw CancelSendSignal.INSTANCE;
         }
 
-        if ( con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6
-                && con.isForgeUser() )
+        if ( con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6 )
         {
-            LegacyCustomPayloadRewriter.rewriteEntityId(
+            byte[] data = pluginMessage.getData();
+            boolean adventureBackpack = "advBackpackChan".equals( pluginMessage.getTag() );
+            int encodedEntityId = ( adventureBackpack && data.length >= 5 )
+                    ? LegacyCustomPayloadRewriter.readInt( data, 1 )
+                    : -1;
+            int replacements = LegacyCustomPayloadRewriter.rewriteEntityId(
                     pluginMessage,
                     con.getServerEntityId(),
                     con.getClientEntityId() );
+            if ( adventureBackpack )
+            {
+                bungee.getLogger().info( "Adventure Backpack payload: forge="
+                        + con.isForgeUser()
+                        + " packetType=" + ( ( data.length > 0 ) ? data[0] & 0xFF : -1 )
+                        + " encodedEntityId=" + encodedEntityId
+                        + " backendEntityId=" + con.getServerEntityId()
+                        + " clientEntityId=" + con.getClientEntityId()
+                        + " replacements=" + replacements );
+            }
         }
     }
 

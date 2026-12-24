@@ -61,7 +61,7 @@ final class LegacyCustomPayloadRewriter
                 || channel.startsWith( "MC|" );
     }
 
-    private static int readInt(byte[] data, int offset)
+    static int readInt(byte[] data, int offset)
     {
         return ( data[offset] & 0xFF ) << 24
                 | ( data[offset + 1] & 0xFF ) << 16

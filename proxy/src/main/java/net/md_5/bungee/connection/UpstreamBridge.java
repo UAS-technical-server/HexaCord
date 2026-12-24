@@ -337,10 +337,17 @@ public class UpstreamBridge extends PacketHandler
 
         if ( con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6 )
         {
-            LegacyCustomPayloadRewriter.rewriteEntityId(
+            int replacements = LegacyCustomPayloadRewriter.rewriteEntityId(
                     pluginMessage,
                     con.getClientEntityId(),
                     con.getServerEntityId() );
+            if ( replacements > 0 )
+            {
+                // Replace the original PacketWrapper buffer with a re-encoded payload containing the backend ID.
+                pluginMessage.setAllowExtendedPacket( true );
+                con.getServer().getCh().write( pluginMessage );
+                throw CancelSendSignal.INSTANCE;
+            }
         }
 
         con.getPendingConnection().relayMessage( pluginMessage );

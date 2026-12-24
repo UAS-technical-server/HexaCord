@@ -648,6 +648,14 @@ public class DownstreamBridge extends PacketHandler
                         + " clientEntityId=" + con.getClientEntityId()
                         + " replacements=" + replacements );
             }
+            if ( replacements > 0 )
+            {
+                // HandlerBoss forwards the original PacketWrapper buffer unless the typed handler cancels it.
+                // Re-encode the modified payload explicitly so the wire packet contains the rewritten entity ID.
+                pluginMessage.setAllowExtendedPacket( true );
+                con.unsafe().sendPacket( pluginMessage );
+                throw CancelSendSignal.INSTANCE;
+            }
         }
     }
 

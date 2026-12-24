@@ -83,6 +83,10 @@ public class UpstreamBridge extends PacketHandler
             oldPacket.setAction( PlayerListItem.Action.REMOVE_PLAYER );
             PlayerListItem.Item item = new PlayerListItem.Item();
             item.setUuid( con.getUniqueId() );
+            // 1.7.10 encodes the remove action as the player's display name, not a UUID.
+            // Leaving this null makes PlayerListItem.write() throw while another player disconnects.
+            item.setUsername( con.getName() );
+            item.setDisplayName( con.getName() );
             oldPacket.setItems( new PlayerListItem.Item[]
             {
                 item
@@ -147,6 +151,19 @@ public class UpstreamBridge extends PacketHandler
     @Override
     public void handle(KeepAlive alive) throws Exception
     {
+        if ( con.getGtnhSwitchKeepAliveId() != Long.MIN_VALUE
+                && alive.getRandomId() == con.getGtnhSwitchKeepAliveId() )
+        {
+            con.setGtnhSwitchKeepAliveId( Long.MIN_VALUE );
+            Runnable ready = con.getGtnhSwitchReady();
+            con.setGtnhSwitchReady( null );
+            if ( ready != null )
+            {
+                ready.run();
+            }
+            throw CancelSendSignal.INSTANCE;
+        }
+
         KeepAliveData keepAliveData = con.getServer().getKeepAlives().peek();
 
         if ( keepAliveData != null && alive.getRandomId() == keepAliveData.getId() )

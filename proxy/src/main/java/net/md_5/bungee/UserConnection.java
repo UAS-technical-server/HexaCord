@@ -141,6 +141,17 @@ public final class UserConnection implements ProxiedPlayer
     @Getter
     @Setter
     private ForgeServerHandler forgeServerHandler;
+    /**
+     * 1.7.10 GTNH switch barrier: the proxy sends a private KeepAlive after clearing the old world and waits for
+     * the client's echo before starting the target server handshake. This prevents the client's WorldLoad handlers
+     * from racing with FML block/item remapping.
+     */
+    @Getter
+    @Setter
+    private volatile long gtnhSwitchKeepAliveId = Long.MIN_VALUE;
+    @Getter
+    @Setter
+    private volatile Runnable gtnhSwitchReady;
     /*========================================================================*/
     private final Unsafe unsafe = new Unsafe()
     {

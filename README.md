@@ -15,6 +15,13 @@ Velocity or current BungeeCord.
   treating it as a vanilla packet.
 - Handle the 1.7.10 Forge handshake acknowledgement sequence used by GTNH.
 - Avoid a null property array in legacy forwarding setup.
+- Clear the old GTNH world with intermediate `Respawn` packets, then wait for
+  the client to echo a private `KeepAlive` before starting the target
+  backend's FML handshake. This prevents GT `BlockMatcher` world-load handlers
+  from racing with FML's block/item registry remap.
+- Populate the legacy player-list removal packet with the disconnecting
+  player's username/display name, avoiding a 1.7.10 encoder NPE that could
+  disconnect every player on the backend.
 - Build against the published `com.mojang:brigadier:1.0.18` artifact instead
   of the retired `net.md-5:brigadier:1.0.16-SNAPSHOT`.
 

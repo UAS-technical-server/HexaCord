@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.md_5.bungee.api.ChatColor;
@@ -44,6 +47,7 @@ import net.md_5.bungee.protocol.packet.EncryptionRequest;
 import net.md_5.bungee.protocol.packet.EntityStatus;
 import net.md_5.bungee.protocol.packet.GameState;
 import net.md_5.bungee.protocol.packet.Handshake;
+import net.md_5.bungee.protocol.packet.KeepAlive;
 import net.md_5.bungee.protocol.packet.Kick;
 import net.md_5.bungee.protocol.packet.Login;
 import net.md_5.bungee.protocol.packet.LoginAcknowledged;
@@ -65,6 +69,8 @@ import net.md_5.bungee.util.QuietException;
 @RequiredArgsConstructor
 public class ServerConnector extends PacketHandler
 {
+
+    private static final long GTNH_SWITCH_BARRIER_TIMEOUT_SECONDS = 10;
 
     private final ProxyServer bungee;
     private ChannelWrapper ch;
@@ -146,16 +152,116 @@ public class ServerConnector extends PacketHandler
             copiedHandshake.setHost( copiedHandshake.getHost() + user.getExtraDataInHandshake() );
         }
 
-        channel.write( copiedHandshake );
+        if ( prepareLegacyGtnhSwitch( copiedHandshake ) )
+        {
+            return;
+        }
 
-        channel.setProtocol( Protocol.LOGIN );
-        channel.write( new LoginRequest( user.getName(), null, user.getUniqueId() ) );
+        beginBackendHandshake( copiedHandshake );
+    }
+
+    private void beginBackendHandshake(Handshake copiedHandshake) throws Exception
+    {
+        ch.write( copiedHandshake );
+
+        ch.setProtocol( Protocol.LOGIN );
+        ch.write( new LoginRequest( user.getName(), null, user.getUniqueId() ) );
+    }
+
+    private boolean prepareLegacyGtnhSwitch(Handshake copiedHandshake)
+    {
+        if ( user.getServer() == null
+                || user.getPendingConnection().getVersion() != ProtocolConstants.MINECRAFT_1_7_6 )
+        {
+            return false;
+        }
+
+        // Stop forwarding packets from the old backend before changing the client's world.
+        user.getServer().setObsolete( true );
+
+        // GTNH clients must leave the old world before FML remaps block and item IDs for the target server.
+        // These two legacy Respawn packets select an empty intermediate dimension without replacing the server.
+        Respawn intermediate = new Respawn();
+        intermediate.setDimension( 1 );
+        intermediate.setDifficulty( (short) 0 );
+        intermediate.setGameMode( (short) 0 );
+        intermediate.setLevelType( "default" );
+        user.unsafe().sendPacket( intermediate );
+
+        intermediate = new Respawn();
+        intermediate.setDimension( -1 );
+        intermediate.setDifficulty( (short) 0 );
+        intermediate.setGameMode( (short) 0 );
+        intermediate.setLevelType( "default" );
+        user.unsafe().sendPacket( intermediate );
+
+        user.setDimension( -1 );
+
+        // Do not begin the next backend's FML handshake until the client has processed both Respawns. Otherwise
+        // GTNH's WorldEvent.Load handlers (notably GT BlockMatcher) race with FML's block registry remap.
+        // A private KeepAlive is echoed only after the client's main loop has finished those world loads.
+        int keepAliveId = ThreadLocalRandom.current().nextInt();
+        long barrierId = keepAliveId;
+        AtomicBoolean started = new AtomicBoolean();
+        Runnable startBackendHandshake = () ->
+        {
+            if ( !started.compareAndSet( false, true ) )
+            {
+                return;
+            }
+            user.setGtnhSwitchKeepAliveId( Long.MIN_VALUE );
+            user.setGtnhSwitchReady( null );
+            ch.getHandle().eventLoop().execute( () ->
+            {
+                if ( ch.isClosed() || ch.isClosing() )
+                {
+                    return;
+                }
+                try
+                {
+                    beginBackendHandshake( copiedHandshake );
+                } catch ( Exception ex )
+                {
+                    try
+                    {
+                        exception( ex );
+                    } catch ( Exception ignored )
+                    {
+                        // Exception handler may itself close the connection.
+                    }
+                    ch.close();
+                }
+            } );
+        };
+
+        user.setGtnhSwitchKeepAliveId( barrierId );
+        user.setGtnhSwitchReady( startBackendHandshake );
+        user.unsafe().sendPacket( new KeepAlive( barrierId ) );
+
+        ch.getHandle().eventLoop().schedule( () ->
+        {
+            if ( started.compareAndSet( false, true ) )
+            {
+                ProxyServer.getInstance().getLogger().warning(
+                        "GTNH switch barrier timed out for " + user.getName() + " -> " + target.getName() );
+                user.setGtnhSwitchKeepAliveId( Long.MIN_VALUE );
+                user.setGtnhSwitchReady( null );
+                ch.close();
+                user.disconnect( "GTNH switch synchronization timed out waiting for the client" );
+            }
+        }, GTNH_SWITCH_BARRIER_TIMEOUT_SECONDS, TimeUnit.SECONDS );
+
+        ProxyServer.getInstance().getLogger().info(
+                "Prepared GTNH server switch for " + user.getName() + " -> " + target.getName() );
+        return true;
     }
 
     @Override
     public void disconnected(ChannelWrapper channel) throws Exception
     {
         user.getPendingConnects().remove( target );
+        user.setGtnhSwitchKeepAliveId( Long.MIN_VALUE );
+        user.setGtnhSwitchReady( null );
     }
 
     @Override

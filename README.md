@@ -22,11 +22,12 @@ Velocity or current BungeeCord.
 - Populate the legacy player-list removal packet with the disconnecting
   player's username/display name, avoiding a 1.7.10 encoder NPE that could
   disconnect every player on the backend.
-- Rewrite embedded server-side player entity IDs in 1.7.10 Forge custom
+- Rewrite embedded player entity IDs in both directions in 1.7.10 Forge custom
   payloads after a switch, so mods such as Adventure Backpack apply state to
-  the client's actual player entity without per-mod whitelists. Protocol
-  control channels (`FML|HS`, `REGISTER`, `UNREGISTER`, `MC|Brand`,
-  `BungeeCord`) are excluded.
+  the client's actual player entity and serverbound mod packets identify the
+  backend player, without per-mod whitelists. Forge control (`FML*`,
+  `REGISTER`, `UNREGISTER`) and vanilla/proxy control (`MC|*`, `BungeeCord`)
+  channels are excluded.
 - Build against the published `com.mojang:brigadier:1.0.18` artifact instead
   of the retired `net.md-5:brigadier:1.0.16-SNAPSHOT`.
 

@@ -335,6 +335,15 @@ public class UpstreamBridge extends PacketHandler
             throw CancelSendSignal.INSTANCE;
         }
 
+        if ( con.getPendingConnection().getVersion() == ProtocolConstants.MINECRAFT_1_7_6
+                && con.isForgeUser() )
+        {
+            LegacyCustomPayloadRewriter.rewriteEntityId(
+                    pluginMessage,
+                    con.getClientEntityId(),
+                    con.getServerEntityId() );
+        }
+
         con.getPendingConnection().relayMessage( pluginMessage );
     }
 

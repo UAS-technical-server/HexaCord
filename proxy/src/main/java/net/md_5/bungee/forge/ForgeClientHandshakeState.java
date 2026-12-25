@@ -1,6 +1,7 @@
 package net.md_5.bungee.forge;
 
 import java.util.Map;
+import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.ServerConnector;
 import net.md_5.bungee.UserConnection;
 import net.md_5.bungee.protocol.packet.PluginMessage;
@@ -103,6 +104,11 @@ enum ForgeClientHandshakeState implements IForgeClientPacketHandler<ForgeClientH
             // Mod list.
             if ( message.getData()[0] == 2 )
             {
+                Map<String, String> serverMods = ForgeUtils.readModList( message );
+                BungeeCord.getInstance().getLogger().info(
+                        "Forwarding Forge server mod list to " + con.getName()
+                        + ": craftingtweaks=" + serverMods.get( "craftingtweaks" )
+                        + ", mods=" + serverMods.size() );
                 con.unsafe().sendPacket( message );
             }
 

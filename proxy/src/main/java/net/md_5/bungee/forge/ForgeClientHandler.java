@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.UserConnection;
 import net.md_5.bungee.protocol.packet.PluginMessage;
 
@@ -93,6 +94,8 @@ public class ForgeClientHandler
      */
     public void resetHandshake()
     {
+        BungeeCord.getInstance().getLogger().info(
+                "Resetting Forge handshake for " + con.getName() );
         state = ForgeClientHandshakeState.HELLO;
         con.unsafe().sendPacket( ForgeConstants.FML_RESET_HANDSHAKE );
     }

@@ -296,7 +296,27 @@ public class InitialHandler extends PacketHandler implements PendingConnection
             ( (BungeeServerInfo) forced ).ping( pingBack, handshake.getProtocolVersion() );
         } else
         {
-            pingBack.done( getPingInfo( motd, protocol ), null );
+            ServerPing local = getPingInfo( motd, protocol );
+            ServerInfo first = bungee.getServerInfo( listener.getDefaultServer() );
+            if ( listener.isPingPassthrough() && BungeeCord.getInstance().config.isForgeSupport()
+                    && ( protocol == ProtocolConstants.MINECRAFT_1_7_2 || protocol == ProtocolConstants.MINECRAFT_1_7_6 )
+                    && first instanceof BungeeServerInfo )
+            {
+                ( (BungeeServerInfo) first ).forgeStatusMods( protocol ).thenAccept( mods ->
+                {
+                    for ( ServerPing.ModItem mod : mods )
+                    {
+                        if ( mod != null )
+                        {
+                            local.getModinfo().getModList().add( new ServerPing.ModItem( mod.getModid(), mod.getVersion() ) );
+                        }
+                    }
+                    pingBack.done( local, null );
+                } );
+            } else
+            {
+                pingBack.done( local, null );
+            }
         }
 
         thisState = State.PING;

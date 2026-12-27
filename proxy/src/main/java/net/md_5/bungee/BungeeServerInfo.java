@@ -12,8 +12,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Synchronized;
@@ -151,6 +154,62 @@ public class BungeeServerInfo implements ServerInfo
     public void ping(final Callback<ServerPing> callback)
     {
         ping( callback, ProxyServer.getInstance().getProtocolVersion() );
+    }
+
+    // Separate from the full status cache: the proxy owns player counts and MOTD.
+    private CompletableFuture<List<ServerPing.ModItem>> forgeLookup;
+    private List<ServerPing.ModItem> forgeMods = Collections.emptyList();
+    private long refreshAfter;
+    private long discardAfter;
+
+    public synchronized CompletableFuture<List<ServerPing.ModItem>> forgeStatusMods(int protocol)
+    {
+        long now = System.nanoTime();
+        if ( forgeLookup != null )
+        {
+            return forgeLookup;
+        }
+        if ( refreshAfter != 0 && now - refreshAfter < 0 )
+        {
+            return CompletableFuture.completedFuture( forgeMods );
+        }
+
+        CompletableFuture<List<ServerPing.ModItem>> lookup = new CompletableFuture<>();
+        forgeLookup = lookup;
+        BungeeCord.getInstance().eventLoops.schedule( () -> finishForgeLookup( lookup, null ), 2, TimeUnit.SECONDS );
+        try
+        {
+            ping( ( result, error ) -> finishForgeLookup( lookup, error == null ? result : null ), protocol );
+        } catch ( RuntimeException ex )
+        {
+            finishForgeLookup( lookup, null );
+        }
+        return lookup;
+    }
+
+    private synchronized void finishForgeLookup(CompletableFuture<List<ServerPing.ModItem>> lookup, ServerPing result)
+    {
+        if ( forgeLookup != lookup )
+        {
+            return;
+        }
+        long now = System.nanoTime();
+        ServerPing.ModInfo info = result == null ? null : result.getModinfo();
+        if ( info != null && "FML".equals( info.getType() ) && info.getModList() != null && !info.getModList().isEmpty() )
+        {
+            forgeMods = new ArrayList<>( info.getModList() );
+            refreshAfter = now + TimeUnit.SECONDS.toNanos( 30 );
+            discardAfter = now + TimeUnit.MINUTES.toNanos( 5 );
+        } else
+        {
+            if ( discardAfter == 0 || now - discardAfter >= 0 )
+            {
+                forgeMods = Collections.emptyList();
+            }
+            refreshAfter = now + TimeUnit.SECONDS.toNanos( 5 );
+        }
+        forgeLookup = null;
+        lookup.complete( forgeMods );
     }
 
     public void ping(final Callback<ServerPing> callback, final int protocolVersion)
